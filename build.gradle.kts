@@ -2,5 +2,7 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.compose) apply false
-    kotlin("plugin.serialization") version "1.9.0" apply false // la version de mi proyecto
+    kotlin("plugin.serialization") version "2.2.10" apply false // la version de mi proyecto
+    alias(libs.plugins.hilt) apply false
+    alias(libs.plugins.ksp) apply false
 }
