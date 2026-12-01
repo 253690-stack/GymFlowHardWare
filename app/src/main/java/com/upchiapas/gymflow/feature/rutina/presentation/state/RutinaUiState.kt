@@ -1,10 +1,21 @@
 package com.upchiapas.gymflow.feature.rutina.presentation.state
 
+import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 
 data class RutinaUiState(
     val isLoading: Boolean = false,
-    val rutinas: List<Rutina> = emptyList(), // Lista de rutinas para el Home
+    val rutinas: List<Rutina> = emptyList(),
     val errorMessage: String? = null,
-    val operacionExitosa: Boolean = false // Para saber si se guardó/borró correctamente
-)
+    val operacionExitosa: Boolean = false,
+    // Estado para la ejecución del entrenamiento en RutinaDetailScreen
+    val rutinaActivaDetalle: Rutina? = null,
+    val ejerciciosEntrenamiento: List<EjercicioRutina> = emptyList(),
+    val ejercicioActualIndex: Int = 0
+) {
+    val ejercicioActual: EjercicioRutina?
+        get() = ejerciciosEntrenamiento.getOrNull(ejercicioActualIndex)
+
+    val esUltimoEjercicio: Boolean
+        get() = ejerciciosEntrenamiento.isNotEmpty() && ejercicioActualIndex >= ejerciciosEntrenamiento.lastIndex
+}
