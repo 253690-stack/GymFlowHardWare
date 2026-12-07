@@ -1,8 +1,11 @@
 package com.upchiapas.gymflow.core.di
 
 import android.content.Context
+import androidx.room.Room
 import com.upchiapas.gymflow.core.data.local.TokenStorage
 import com.upchiapas.gymflow.core.data.local.TokenStorageImpl
+import com.upchiapas.gymflow.core.data.local.db.GymFlowDatabase
+import com.upchiapas.gymflow.core.data.local.db.RutinaDao
 import com.upchiapas.gymflow.core.data.remote.ApiClient
 import com.upchiapas.gymflow.core.data.remote.GymApiService
 import com.upchiapas.gymflow.core.data.remote.SessionEventManager
@@ -30,5 +33,21 @@ object NetworkModule {
         sessionEventManager: SessionEventManager
     ): GymApiService {
         return ApiClient.create(tokenStorage, sessionEventManager)
+    }
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): GymFlowDatabase {
+        return Room.databaseBuilder(
+            context,
+            GymFlowDatabase::class.java,
+            "gymflow_local.db"
+        ).fallbackToDestructiveMigration().build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRutinaDao(database: GymFlowDatabase): RutinaDao {
+        return database.rutinaDao()
     }
 }
