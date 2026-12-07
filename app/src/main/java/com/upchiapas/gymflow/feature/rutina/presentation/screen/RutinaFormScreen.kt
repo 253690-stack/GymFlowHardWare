@@ -1,41 +1,55 @@
 package com.upchiapas.gymflow.feature.rutina.presentation.screen
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 import com.upchiapas.gymflow.feature.rutina.presentation.viewmodel.RutinaViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RutinaFormScreen(
     viewModel: RutinaViewModel,
-    rutinaId: String?, // Si es nulo = Crear; Si trae ID = Editar
+    rutinaId: String?,
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val rutinaExistente = remember(rutinaId, uiState.rutinas) {
+        uiState.rutinas.find { it.id == rutinaId }
+    }
 
-    // Buscamos la rutina actual de la lista en memoria si estamos editando (RF-08)
-    val rutinaActual = uiState.rutinas.find { it.id == rutinaId }
+    var nombreRutina by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.nombre ?: "") }
+    var activa by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.activa ?: true) }
 
-    // Estados efímeros precargados o vacíos
-    var nombre by remember { mutableStateOf(rutinaActual?.nombre ?: "") }
-    var grupoMuscular by remember { mutableStateOf(rutinaActual?.grupoMuscular ?: "") }
-    var series by remember { mutableStateOf(rutinaActual?.series?.toString() ?: "") }
-    var repeticiones by remember { mutableStateOf(rutinaActual?.repeticiones?.toString() ?: "") }
-    var activa by remember { mutableStateOf(rutinaActual?.activa ?: true) }
-    var errorLocal by remember { mutableStateOf<String?>(null) }
+    val ejercicios = remember(rutinaExistente) {
+        mutableStateListOf<EjercicioRutina>().apply {
+            if (rutinaExistente != null) {
+                addAll(viewModel.obtenerEjerciciosGuardados(rutinaExistente))
+            }
+        }
+    }
 
-    // Si la operación fue exitosa (se guardó en API), regresamos automáticamente
+    // Campos del atleta (sin grupo muscular)
+    var nombreEjercicio by remember { mutableStateOf("") }
+    var seriesText by remember { mutableStateOf("") }
+    var kilosText by remember { mutableStateOf("") }
+    var errorValidacion by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(uiState.operacionExitosa) {
         if (uiState.operacionExitosa) {
             viewModel.resetOperacion()
@@ -44,78 +58,211 @@ fun RutinaFormScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(if (rutinaId == null) "Nueva Rutina" else "Editar Rutina") }) }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(paddingValues).padding(16.dp)
-        ) {
-            OutlinedTextField(
-                value = nombre, onValueChange = { nombre = it },
-                label = { Text("Nombre de la rutina") }, modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedTextField(
-                value = grupoMuscular, onValueChange = { grupoMuscular = it },
-                label = { Text("Grupo Muscular (Ej. Pecho, Pierna)") }, modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = series, onValueChange = { series = it },
-                    label = { Text("Series") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = repeticiones, onValueChange = { repeticiones = it },
-                    label = { Text("Reps") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = activa, onCheckedChange = { activa = it })
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Rutina Activa")
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-
-            if (uiState.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-            } else {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        errorLocal = null
-                        val s = series.toIntOrNull() ?: 0
-                        val r = repeticiones.toIntOrNull() ?: 0
-
-                        // Validaciones solicitadas en el dominio
-                        if (nombre.isBlank() || grupoMuscular.isBlank() || s <= 0 || r <= 0) {
-                            errorLocal = "Llena todos los campos correctamente con números válidos"
-                        } else {
-                            val nuevaRutina = Rutina(
-                                id = rutinaId ?: "", // Si es nueva va vacío, si edita lleva el ID
-                                nombre = nombre,
-                                grupoMuscular = grupoMuscular,
-                                series = s,
-                                repeticiones = r,
-                                activa = activa,
-                                fechaCreacion = rutinaActual?.fechaCreacion ?: SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                            )
-                            if (rutinaId == null) viewModel.createRutina(nuevaRutina)
-                            else viewModel.updateRutina(nuevaRutina)
-                        }
+        topBar = {
+            TopAppBar(
+                title = { Text(if (rutinaExistente == null) "Nueva Rutina" else "Editar Rutina") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                OutlinedTextField(
+                    value = nombreRutina,
+                    onValueChange = { nombreRutina = it },
+                    label = { Text("Nombre de la rutina (ej. Día 1 - Empuje)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Guardar Rutina")
+                    Text("Rutina activa", style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = activa, onCheckedChange = { activa = it })
                 }
             }
 
-            errorLocal?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp)) }
-            uiState.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp)) }
+            // Sección de agregar ejercicio: tono gris más claro
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Agregar ejercicio a la rutina",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        OutlinedTextField(
+                            value = nombreEjercicio,
+                            onValueChange = { nombreEjercicio = it },
+                            label = { Text("Nombre del ejercicio (ej. Press Inclinado)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = seriesText,
+                                onValueChange = { seriesText = it },
+                                label = { Text("Series") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = kilosText,
+                                onValueChange = { kilosText = it },
+                                label = { Text("Kilos (kg)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val nombreLimpio = nombreEjercicio.trim()
+                                val seriesNum = seriesText.trim().toIntOrNull() ?: 0
+                                val kilosNum = kilosText.trim().replace(",", ".").toFloatOrNull() ?: 0f
+
+                                if (nombreLimpio.isBlank() || seriesNum <= 0) {
+                                    errorValidacion = "Ingresa el nombre del ejercicio y al menos 1 serie."
+                                    return@OutlinedButton
+                                }
+
+                                errorValidacion = null
+                                ejercicios.add(
+                                    EjercicioRutina(
+                                        nombre = nombreLimpio,
+                                        grupoMuscular = "General",
+                                        seriesObjetivo = seriesNum,
+                                        kilosBase = kilosNum
+                                    )
+                                )
+                                nombreEjercicio = ""
+                                seriesText = ""
+                                kilosText = ""
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Añadir ejercicio a la lista")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = "Ejercicios incluidos (${ejercicios.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Tarjetas de ejercicios incluidos: tono gris más oscuro
+            items(ejercicios, key = { it.id }) { ejercicio ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(ejercicio.nombre, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "${ejercicio.seriesObjetivo} series • ${ejercicio.kilosBase} kg",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        IconButton(onClick = { ejercicios.remove(ejercicio) }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Quitar ejercicio",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+
+            errorValidacion?.let { msg ->
+                item {
+                    Text(text = msg, color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            item {
+                Button(
+                    onClick = {
+                        val nombreRutinaLimpio = nombreRutina.trim()
+                        if (nombreRutinaLimpio.isBlank()) {
+                            errorValidacion = "Ingresa un nombre para la rutina."
+                            return@Button
+                        }
+                        if (ejercicios.isEmpty()) {
+                            errorValidacion = "Agrega al menos un ejercicio antes de guardar."
+                            return@Button
+                        }
+
+                        val totalSeries = ejercicios.sumOf { it.seriesObjetivo }
+
+                        val rutinaPayload = Rutina(
+                            id = rutinaExistente?.id ?: "",
+                            nombre = nombreRutinaLimpio,
+                            grupoMuscular = rutinaExistente?.grupoMuscular ?: "General",
+                            series = totalSeries,
+                            repeticiones = rutinaExistente?.repeticiones ?: 0,
+                            activa = activa,
+                            fechaCreacion = rutinaExistente?.fechaCreacion ?: LocalDate.now().toString()
+                        )
+
+                        if (rutinaExistente == null) {
+                            viewModel.createRutinaConEjercicios(rutinaPayload, ejercicios.toList())
+                        } else {
+                            viewModel.updateRutinaConEjercicios(rutinaPayload, ejercicios.toList())
+                        }
+                    },
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (rutinaExistente == null) "Guardar Rutina" else "Actualizar Rutina")
+                }
+            }
         }
     }
 }

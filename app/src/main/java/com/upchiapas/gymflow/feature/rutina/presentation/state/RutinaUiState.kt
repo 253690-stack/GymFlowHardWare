@@ -1,11 +1,13 @@
 package com.upchiapas.gymflow.feature.rutina.presentation.state
 
 import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
+import com.upchiapas.gymflow.feature.rutina.domain.model.FotoProgreso
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 
 data class RutinaUiState(
     val isLoading: Boolean = false,
     val rutinas: List<Rutina> = emptyList(),
+    val fotosProgreso: List<FotoProgreso> = emptyList(),
     val errorMessage: String? = null,
     val operacionExitosa: Boolean = false,
     // Estado para la ejecución del entrenamiento en RutinaDetailScreen

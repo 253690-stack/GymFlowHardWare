@@ -1,14 +1,18 @@
 package com.upchiapas.gymflow.feature.rutina.presentation.screen
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,11 +23,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.upchiapas.gymflow.feature.hardware.presentation.screen.HardwareProgresoSection
+import com.upchiapas.gymflow.feature.hardware.presentation.screen.BotonFotoProgresoSection
+import com.upchiapas.gymflow.feature.hardware.presentation.screen.TemporizadorDescansoCard
 import com.upchiapas.gymflow.feature.hardware.presentation.viewmodel.HardwareViewModel
 import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.SerieEjecucion
 import com.upchiapas.gymflow.feature.rutina.presentation.viewmodel.RutinaViewModel
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,6 +43,14 @@ fun RutinaDetailScreen(
 
     LaunchedEffect(rutinaId) {
         viewModel.iniciarSesionEntrenamiento(rutinaId)
+    }
+
+    // Si el usuario sale de la rutina sin terminar, reinicia todos los datos y vuelve al primer ejercicio
+    DisposableEffect(Unit) {
+        onDispose {
+            hardwareViewModel.onCancelarDescanso()
+            viewModel.limpiarSesionEntrenamiento()
+        }
     }
 
     LaunchedEffect(uiState.operacionExitosa) {
@@ -59,35 +73,73 @@ fun RutinaDetailScreen(
                     }
                 }
             )
+        },
+        // Botón fijo abajo que acompaña al usuario durante todo el scroll
+        bottomBar = {
+            if (ejercicioActual != null) {
+                Surface(shadowElevation = 8.dp) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        val listoParaAvanzar = ejercicioActual.todasLasSeriesCompletadas
+
+                        if (!uiState.esUltimoEjercicio) {
+                            Button(
+                                onClick = { viewModel.avanzarSiguienteEjercicio() },
+                                enabled = listoParaAvanzar,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Siguiente ejercicio")
+                            }
+                        } else {
+                            Button(
+                                onClick = { viewModel.terminarEntrenamiento() },
+                                enabled = listoParaAvanzar && !uiState.isLoading,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Terminar entrenamiento")
+                            }
+                        }
+                    }
+                }
+            }
         }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Herramientas de hardware: Temporizador automático + Cámara de progreso
+            // Temporizador de descanso arriba
             item {
-                HardwareProgresoSection(viewModel = hardwareViewModel)
+                TemporizadorDescansoCard(viewModel = hardwareViewModel)
             }
 
             item {
                 Text(
-                    text = "Ejercicios de la rutina (${uiState.ejercicioActualIndex + 1}/${uiState.ejerciciosEntrenamiento.size})",
+                    text = "Ejercicios (${uiState.ejercicioActualIndex + 1}/${uiState.ejerciciosEntrenamiento.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            // Cuadros individuales por cada ejercicio
+            // Cuadros colapsables por ejercicio
             itemsIndexed(uiState.ejerciciosEntrenamiento, key = { _, ej -> ej.id }) { index, ejercicio ->
-                val esEjercicioEnTurno = index == uiState.ejercicioActualIndex
+                val esExpandido = index == uiState.ejercicioActualIndex
 
                 EjercicioCuadroCard(
                     ejercicio = ejercicio,
-                    esEnTurno = esEjercicioEnTurno,
+                    esExpandido = esExpandido,
+                    onExpandirClick = { viewModel.seleccionarEjercicio(index) },
+                    onAgregarSerieExtra = { viewModel.agregarSerieExtra(ejercicio.id) },
                     onSerieValuesChanged = { numSerie, kilos, reps ->
                         viewModel.actualizarSerie(ejercicio.id, numSerie, kilos, reps)
                     },
@@ -100,32 +152,15 @@ fun RutinaDetailScreen(
                 )
             }
 
-            // Botón dinámico: "Siguiente ejercicio" o "Terminar entrenamiento"
-            if (ejercicioActual != null) {
-                item {
-                    val listoParaAvanzar = ejercicioActual.todasLasSeriesCompletadas
-
-                    if (!uiState.esUltimoEjercicio) {
-                        Button(
-                            onClick = { viewModel.avanzarSiguienteEjercicio() },
-                            enabled = listoParaAvanzar,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Siguiente ejercicio")
-                        }
-                    } else {
-                        Button(
-                            onClick = { viewModel.terminarEntrenamiento() },
-                            enabled = listoParaAvanzar && !uiState.isLoading,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Terminar entrenamiento")
-                        }
-                    }
-                }
+            // Botón de foto de progreso hasta abajo de la rutina
+            item {
+                Spacer(Modifier.height(4.dp))
+                BotonFotoProgresoSection(
+                    onFotoGuardadaEnGaleria = { ruta ->
+                        viewModel.registrarFotoEnGaleria(ruta)
+                    },
+                    viewModel = hardwareViewModel
+                )
             }
         }
     }
@@ -134,87 +169,114 @@ fun RutinaDetailScreen(
 @Composable
 private fun EjercicioCuadroCard(
     ejercicio: EjercicioRutina,
-    esEnTurno: Boolean,
+    esExpandido: Boolean,
+    onExpandirClick: () -> Unit,
+    onAgregarSerieExtra: () -> Unit,
     onSerieValuesChanged: (Int, Float, Int) -> Unit,
     onToggleCheck: (Int) -> Unit
 ) {
-    val primeraSerieConPrevio = ejercicio.seriesEjecucion.firstOrNull { it.kilosPrevios > 0f || it.repeticionesPrevias > 0 }
+    val diffKilos = ejercicio.progresoKilosTotal
+    val completadas = ejercicio.seriesEjecucion.count { it.completada }
+    val totalSeries = ejercicio.seriesEjecucion.size
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        border = if (esEnTurno) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onExpandirClick() },
+        border = if (esExpandido) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         colors = CardDefaults.cardColors(
-            containerColor = if (esEnTurno)
+            containerColor = if (esExpandido)
                 MaterialTheme.colorScheme.surface
             else
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.surfaceContainerHigh
         )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Encabezado del cuadro de ejercicio
+            // Encabezado siempre visible (minimizado o expandido)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = ejercicio.nombre,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (ejercicio.todasLasSeriesCompletadas) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Completado",
+                                tint = Color(0xFF2E7D32),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     Text(
-                        text = ejercicio.nombre,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Grupo: ${ejercicio.grupoMuscular}",
+                        text = "$completadas/$totalSeries series completadas",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // Insignias de progreso respecto a la sesión previa
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (ejercicio.progresoKilos > 0f) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text("+${ejercicio.progresoKilos} kg", color = Color(0xFF2E7D32)) }
+                // Cuadro sumatorio de incremento (+) o decremento (-) de kilos en todas las series
+                if (diffKilos != 0f) {
+                    val subio = diffKilos > 0f
+                    val textoFormateado = if (subio) {
+                        String.format(Locale.US, "+%.1f kg", diffKilos)
+                    } else {
+                        String.format(Locale.US, "%.1f kg", diffKilos)
+                    }
+                    val colorBadge = if (subio) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+
+                    Surface(
+                        color = colorBadge.copy(alpha = 0.14f),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(
+                            text = textoFormateado,
+                            color = colorBadge,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    if (ejercicio.progresoReps > 0) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text("+${ejercicio.progresoReps} reps", color = Color(0xFF2E7D32)) }
-                        )
-                    }
+                    Spacer(Modifier.width(6.dp))
                 }
-            }
 
-            // Resumen de marca previa
-            if (primeraSerieConPrevio != null) {
-                Text(
-                    text = "Sesión previa: ${primeraSerieConPrevio.kilosPrevios} kg x ${primeraSerieConPrevio.repeticionesPrevias} reps",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    text = "Peso base: ${ejercicio.kilosBase} kg • ${ejercicio.seriesObjetivo} series",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    imageVector = if (esExpandido) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (esExpandido) "Minimizar" else "Expandir"
                 )
             }
 
-            HorizontalDivider()
+            // Contenido desplegado solo cuando este ejercicio está activo
+            if (esExpandido) {
+                HorizontalDivider()
 
-            // Lista horizontal por serie
-            ejercicio.seriesEjecucion.forEach { serie ->
-                SerieFilaHorizontal(
-                    serie = serie,
-                    habilitado = esEnTurno,
-                    onValuesChanged = { k, r -> onSerieValuesChanged(serie.numeroSerie, k, r) },
-                    onToggleCheck = { onToggleCheck(serie.numeroSerie) }
-                )
+                ejercicio.seriesEjecucion.forEach { serie ->
+                    SerieFilaHorizontal(
+                        serie = serie,
+                        onValuesChanged = { k, r -> onSerieValuesChanged(serie.numeroSerie, k, r) },
+                        onToggleCheck = { onToggleCheck(serie.numeroSerie) }
+                    )
+                }
+
+                // Botón para añadir una serie extra heredando kg y reps de la serie anterior
+                TextButton(
+                    onClick = onAgregarSerieExtra,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Añadir serie")
+                }
             }
         }
     }
@@ -223,16 +285,19 @@ private fun EjercicioCuadroCard(
 @Composable
 private fun SerieFilaHorizontal(
     serie: SerieEjecucion,
-    habilitado: Boolean,
     onValuesChanged: (Float, Int) -> Unit,
     onToggleCheck: () -> Unit
 ) {
+    // Inicia limpio ("") para que los valores previos se vean de fondo como placeholder no editable
     var kilosInput by remember(serie.numeroSerie, serie.kilosActuales) {
         mutableStateOf(if (serie.kilosActuales > 0f) serie.kilosActuales.toString() else "")
     }
     var repsInput by remember(serie.numeroSerie, serie.repeticionesActuales) {
         mutableStateOf(if (serie.repeticionesActuales > 0) serie.repeticionesActuales.toString() else "")
     }
+
+    val placeholderKilos = if (serie.kilosPrevios > 0f) "${serie.kilosPrevios}" else "0"
+    val placeholderReps = if (serie.repeticionesPrevias > 0) "${serie.repeticionesPrevias}" else "0"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -249,10 +314,19 @@ private fun SerieFilaHorizontal(
             value = kilosInput,
             onValueChange = { nuevo ->
                 kilosInput = nuevo
-                onValuesChanged(nuevo.toFloatOrNull() ?: 0f, repsInput.toIntOrNull() ?: 0)
+                onValuesChanged(
+                    nuevo.trim().replace(",", ".").toFloatOrNull() ?: 0f,
+                    repsInput.trim().toIntOrNull() ?: 0
+                )
             },
             label = { Text("Kg") },
-            enabled = habilitado && !serie.completada,
+            placeholder = {
+                Text(
+                    text = placeholderKilos,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                )
+            },
+            enabled = !serie.completada,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(1f)
@@ -262,20 +336,27 @@ private fun SerieFilaHorizontal(
             value = repsInput,
             onValueChange = { nuevo ->
                 repsInput = nuevo
-                onValuesChanged(kilosInput.toFloatOrNull() ?: 0f, nuevo.toIntOrNull() ?: 0)
+                onValuesChanged(
+                    kilosInput.trim().replace(",", ".").toFloatOrNull() ?: 0f,
+                    nuevo.trim().toIntOrNull() ?: 0
+                )
             },
             label = { Text("Reps") },
-            enabled = habilitado && !serie.completada,
+            placeholder = {
+                Text(
+                    text = placeholderReps,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                )
+            },
+            enabled = !serie.completada,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1f)
         )
 
-        // Botón de palomita que marca la serie y dispara el temporizador
         FilledIconToggleButton(
             checked = serie.completada,
-            onCheckedChange = { onToggleCheck() },
-            enabled = habilitado
+            onCheckedChange = { onToggleCheck() }
         ) {
             Icon(
                 imageVector = Icons.Default.Check,
