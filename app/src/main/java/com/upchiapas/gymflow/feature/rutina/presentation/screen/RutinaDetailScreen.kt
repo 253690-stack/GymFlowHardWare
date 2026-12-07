@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
@@ -45,11 +46,11 @@ fun RutinaDetailScreen(
         viewModel.iniciarSesionEntrenamiento(rutinaId)
     }
 
-    // Si el usuario sale de la rutina sin terminar, reinicia todos los datos y vuelve al primer ejercicio
+    // Al salir de la pantalla se cancela el temporizador, pero se conserva el progreso en curso
     DisposableEffect(Unit) {
         onDispose {
             hardwareViewModel.onCancelarDescanso()
-            viewModel.limpiarSesionEntrenamiento()
+            viewModel.guardarProgresoAlSalir()
         }
     }
 
@@ -74,7 +75,6 @@ fun RutinaDetailScreen(
                 }
             )
         },
-        // Botón fijo abajo que acompaña al usuario durante todo el scroll
         bottomBar = {
             if (ejercicioActual != null) {
                 Surface(shadowElevation = 8.dp) {
@@ -118,7 +118,6 @@ fun RutinaDetailScreen(
             contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Temporizador de descanso arriba
             item {
                 TemporizadorDescansoCard(viewModel = hardwareViewModel)
             }
@@ -131,7 +130,6 @@ fun RutinaDetailScreen(
                 )
             }
 
-            // Cuadros colapsables por ejercicio
             itemsIndexed(uiState.ejerciciosEntrenamiento, key = { _, ej -> ej.id }) { index, ejercicio ->
                 val esExpandido = index == uiState.ejercicioActualIndex
 
@@ -140,6 +138,7 @@ fun RutinaDetailScreen(
                     esExpandido = esExpandido,
                     onExpandirClick = { viewModel.seleccionarEjercicio(index) },
                     onAgregarSerieExtra = { viewModel.agregarSerieExtra(ejercicio.id) },
+                    onEliminarSerie = { numSerie -> viewModel.eliminarSerie(ejercicio.id, numSerie) },
                     onSerieValuesChanged = { numSerie, kilos, reps ->
                         viewModel.actualizarSerie(ejercicio.id, numSerie, kilos, reps)
                     },
@@ -152,7 +151,6 @@ fun RutinaDetailScreen(
                 )
             }
 
-            // Botón de foto de progreso hasta abajo de la rutina
             item {
                 Spacer(Modifier.height(4.dp))
                 BotonFotoProgresoSection(
@@ -172,6 +170,7 @@ private fun EjercicioCuadroCard(
     esExpandido: Boolean,
     onExpandirClick: () -> Unit,
     onAgregarSerieExtra: () -> Unit,
+    onEliminarSerie: (Int) -> Unit,
     onSerieValuesChanged: (Int, Float, Int) -> Unit,
     onToggleCheck: (Int) -> Unit
 ) {
@@ -195,7 +194,6 @@ private fun EjercicioCuadroCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Encabezado siempre visible (minimizado o expandido)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,7 +223,6 @@ private fun EjercicioCuadroCard(
                     )
                 }
 
-                // Cuadro sumatorio de incremento (+) o decremento (-) de kilos en todas las series
                 if (diffKilos != 0f) {
                     val subio = diffKilos > 0f
                     val textoFormateado = if (subio) {
@@ -256,19 +253,19 @@ private fun EjercicioCuadroCard(
                 )
             }
 
-            // Contenido desplegado solo cuando este ejercicio está activo
             if (esExpandido) {
                 HorizontalDivider()
 
                 ejercicio.seriesEjecucion.forEach { serie ->
                     SerieFilaHorizontal(
                         serie = serie,
+                        puedeEliminar = ejercicio.seriesEjecucion.size > 1,
                         onValuesChanged = { k, r -> onSerieValuesChanged(serie.numeroSerie, k, r) },
-                        onToggleCheck = { onToggleCheck(serie.numeroSerie) }
+                        onToggleCheck = { onToggleCheck(serie.numeroSerie) },
+                        onDeleteSerie = { onEliminarSerie(serie.numeroSerie) }
                     )
                 }
 
-                // Botón para añadir una serie extra heredando kg y reps de la serie anterior
                 TextButton(
                     onClick = onAgregarSerieExtra,
                     modifier = Modifier.align(Alignment.End)
@@ -285,10 +282,11 @@ private fun EjercicioCuadroCard(
 @Composable
 private fun SerieFilaHorizontal(
     serie: SerieEjecucion,
+    puedeEliminar: Boolean,
     onValuesChanged: (Float, Int) -> Unit,
-    onToggleCheck: () -> Unit
+    onToggleCheck: () -> Unit,
+    onDeleteSerie: () -> Unit
 ) {
-    // Inicia limpio ("") para que los valores previos se vean de fondo como placeholder no editable
     var kilosInput by remember(serie.numeroSerie, serie.kilosActuales) {
         mutableStateOf(if (serie.kilosActuales > 0f) serie.kilosActuales.toString() else "")
     }
@@ -302,12 +300,12 @@ private fun SerieFilaHorizontal(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = "S${serie.numeroSerie}",
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(28.dp)
+            modifier = Modifier.width(26.dp)
         )
 
         OutlinedTextField(
@@ -354,6 +352,7 @@ private fun SerieFilaHorizontal(
             modifier = Modifier.weight(1f)
         )
 
+        // Palomita para completar serie
         FilledIconToggleButton(
             checked = serie.completada,
             onCheckedChange = { onToggleCheck() }
@@ -361,6 +360,22 @@ private fun SerieFilaHorizontal(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Completar serie ${serie.numeroSerie}"
+            )
+        }
+
+        // Botón para eliminar la serie al lado de la palomita
+        IconButton(
+            onClick = onDeleteSerie,
+            enabled = puedeEliminar && !serie.completada,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Delete,
+                contentDescription = "Eliminar serie ${serie.numeroSerie}",
+                tint = if (puedeEliminar && !serie.completada)
+                    MaterialTheme.colorScheme.error
+                else
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
             )
         }
     }

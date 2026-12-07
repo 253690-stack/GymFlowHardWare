@@ -6,5 +6,6 @@ import kotlinx.serialization.Serializable
 data class AuthRequestDto(
     val correo: String,
     val contrasena: String,
-    val nombre: String? = null // Opcional porque el Login no lo necesita, pero el Registro sí
+    val nombre: String? = null,
+    val rol: String? = null
 )

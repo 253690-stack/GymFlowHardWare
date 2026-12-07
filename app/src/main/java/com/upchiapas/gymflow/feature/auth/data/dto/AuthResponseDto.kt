@@ -5,5 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AuthResponseDto(
     val token: String,
-    val usuarioId: String? = null
+    val usuarioId: String? = null,
+    val nombre: String? = null,
+    val rol: String = "ATLETA"
 )

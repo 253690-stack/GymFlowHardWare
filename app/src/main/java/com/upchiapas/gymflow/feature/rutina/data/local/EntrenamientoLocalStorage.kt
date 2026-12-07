@@ -1,23 +1,26 @@
 package com.upchiapas.gymflow.feature.rutina.data.local
 
 import android.content.Context
+import com.upchiapas.gymflow.core.data.local.TokenStorage
 import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
-import com.upchiapas.gymflow.feature.rutina.domain.model.FotoProgreso
 import com.upchiapas.gymflow.feature.rutina.domain.model.SerieEjecucion
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class EntrenamientoLocalStorage @Inject constructor(
-    @ApplicationContext context: Context
+    @ApplicationContext context: Context,
+    private val tokenStorage: TokenStorage
 ) {
     private val prefs = context.getSharedPreferences("gymflow_entrenamientos_prefs", Context.MODE_PRIVATE)
+
+    private fun prefijoUsuario(): String {
+        val email = tokenStorage.getUserEmail()
+        return if (email.isNotBlank()) "${email}_" else "anon_"
+    }
 
     fun guardarEjerciciosDeRutina(claveRutina: String, ejercicios: List<EjercicioRutina>) {
         val jsonArray = JSONArray()
@@ -31,7 +34,7 @@ class EntrenamientoLocalStorage @Inject constructor(
             }
             jsonArray.put(obj)
         }
-        prefs.edit().putString("ejercicios_$claveRutina", jsonArray.toString()).apply()
+        prefs.edit().putString("${prefijoUsuario()}ejercicios_$claveRutina", jsonArray.toString()).apply()
     }
 
     fun obtenerEjerciciosConHistorial(
@@ -40,8 +43,9 @@ class EntrenamientoLocalStorage @Inject constructor(
         grupoFallback: String,
         seriesFallback: Int
     ): List<EjercicioRutina> {
-        val raw = prefs.getString("ejercicios_$rutinaId", null)
-            ?: prefs.getString("ejercicios_$nombreRutinaFallback", null)
+        val prefijo = prefijoUsuario()
+        val raw = prefs.getString("${prefijo}ejercicios_$rutinaId", null)
+            ?: prefs.getString("${prefijo}ejercicios_$nombreRutinaFallback", null)
 
         val baseEjercicios = if (!raw.isNullOrBlank()) {
             val array = JSONArray(raw)
@@ -50,7 +54,7 @@ class EntrenamientoLocalStorage @Inject constructor(
                 EjercicioRutina(
                     id = obj.getString("id"),
                     nombre = obj.getString("nombre"),
-                    grupoMuscular = obj.optString("grupoMuscular", "General"),
+                    grupoMuscular = obj.getString("grupoMuscular"),
                     seriesObjetivo = obj.getInt("seriesObjetivo"),
                     kilosBase = obj.getDouble("kilosBase").toFloat()
                 )
@@ -71,17 +75,15 @@ class EntrenamientoLocalStorage @Inject constructor(
             val historialPrevio = obtenerHistorialSeries(rutinaId, ejercicio.nombre)
             val seriesArmadas = (1..ejercicio.seriesObjetivo).map { numSerie ->
                 val previo = historialPrevio.find { it.numeroSerie == numSerie }
-                val kilosReferencia = previo?.kilosPrevios?.takeIf { it > 0f } ?: ejercicio.kilosBase
-                val repsReferencia = previo?.repeticionesPrevias ?: 0
+                val kilosIniciales = previo?.kilosPrevios?.takeIf { it > 0f } ?: ejercicio.kilosBase
+                val repsIniciales = previo?.repeticionesPrevias ?: 0
 
-                // kilosActuales y repeticionesActuales inician en 0 para que el campo quede limpio
-                // y muestre kilosPrevios / repeticionesPrevias como placeholder de fondo
                 SerieEjecucion(
                     numeroSerie = numSerie,
-                    kilosActuales = 0f,
-                    repeticionesActuales = 0,
-                    kilosPrevios = kilosReferencia,
-                    repeticionesPrevias = repsReferencia,
+                    kilosActuales = kilosIniciales,
+                    repeticionesActuales = repsIniciales,
+                    kilosPrevios = previo?.kilosPrevios ?: 0f,
+                    repeticionesPrevias = previo?.repeticionesPrevias ?: 0,
                     completada = false
                 )
             }
@@ -90,28 +92,26 @@ class EntrenamientoLocalStorage @Inject constructor(
     }
 
     fun guardarHistorialSesion(rutinaId: String, ejerciciosCompletados: List<EjercicioRutina>) {
+        val prefijo = prefijoUsuario()
         val editor = prefs.edit()
         ejerciciosCompletados.forEach { ejercicio ->
             val array = JSONArray()
             ejercicio.seriesEjecucion.forEach { serie ->
-                // Si el usuario dejó el campo vacío pero tenía referencia previa, conservamos la referencia
-                val kilosFinal = if (serie.kilosActuales > 0f) serie.kilosActuales else serie.kilosPrevios
-                val repsFinal = if (serie.repeticionesActuales > 0) serie.repeticionesActuales else serie.repeticionesPrevias
-
                 val obj = JSONObject().apply {
                     put("numeroSerie", serie.numeroSerie)
-                    put("kilos", kilosFinal.toDouble())
-                    put("reps", repsFinal)
+                    put("kilos", serie.kilosActuales.toDouble())
+                    put("reps", serie.repeticionesActuales)
                 }
                 array.put(obj)
             }
-            editor.putString("historial_${rutinaId}_${ejercicio.nombre}", array.toString())
+            editor.putString("${prefijo}historial_${rutinaId}_${ejercicio.nombre}", array.toString())
         }
         editor.apply()
     }
 
     private fun obtenerHistorialSeries(rutinaId: String, nombreEjercicio: String): List<SerieEjecucion> {
-        val raw = prefs.getString("historial_${rutinaId}_${nombreEjercicio}", null) ?: return emptyList()
+        val prefijo = prefijoUsuario()
+        val raw = prefs.getString("${prefijo}historial_${rutinaId}_${nombreEjercicio}", null) ?: return emptyList()
         val array = JSONArray(raw)
         return List(array.length()) { i ->
             val obj = array.getJSONObject(i)
@@ -125,45 +125,6 @@ class EntrenamientoLocalStorage @Inject constructor(
     }
 
     fun eliminarDatosDeRutina(rutinaId: String) {
-        prefs.edit().remove("ejercicios_$rutinaId").apply()
-    }
-
-    // --- GALERÍA DE FOTOS DE PROGRESO POR FECHA ---
-
-    fun guardarFotoProgreso(rutaArchivo: String, rutinaNombre: String): FotoProgreso {
-        val fechaHoy = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
-        val nuevaFoto = FotoProgreso(
-            rutaArchivo = rutaArchivo,
-            fecha = fechaHoy,
-            rutinaNombre = rutinaNombre.ifBlank { "Entrenamiento" }
-        )
-        val listaActual = obtenerFotosProgreso().toMutableList()
-        listaActual.add(0, nuevaFoto) // Más reciente primero
-
-        val jsonArray = JSONArray()
-        listaActual.forEach { foto ->
-            jsonArray.put(JSONObject().apply {
-                put("id", foto.id)
-                put("rutaArchivo", foto.rutaArchivo)
-                put("fecha", foto.fecha)
-                put("rutinaNombre", foto.rutinaNombre)
-            })
-        }
-        prefs.edit().putString("fotos_progreso_galeria", jsonArray.toString()).apply()
-        return nuevaFoto
-    }
-
-    fun obtenerFotosProgreso(): List<FotoProgreso> {
-        val raw = prefs.getString("fotos_progreso_galeria", null) ?: return emptyList()
-        val array = JSONArray(raw)
-        return List(array.length()) { i ->
-            val obj = array.getJSONObject(i)
-            FotoProgreso(
-                id = obj.getString("id"),
-                rutaArchivo = obj.getString("rutaArchivo"),
-                fecha = obj.getString("fecha"),
-                rutinaNombre = obj.optString("rutinaNombre", "Entrenamiento")
-            )
-        }
+        prefs.edit().remove("${prefijoUsuario()}ejercicios_$rutinaId").apply()
     }
 }

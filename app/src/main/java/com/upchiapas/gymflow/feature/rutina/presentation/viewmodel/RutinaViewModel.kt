@@ -2,12 +2,14 @@ package com.upchiapas.gymflow.feature.rutina.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.upchiapas.gymflow.core.data.local.TokenStorage
 import com.upchiapas.gymflow.feature.rutina.data.local.EntrenamientoLocalStorage
 import com.upchiapas.gymflow.feature.rutina.data.repository.RutinaRepository
 import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.SerieEjecucion
 import com.upchiapas.gymflow.feature.rutina.presentation.state.RutinaUiState
+import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +21,8 @@ import javax.inject.Inject
 @HiltViewModel
 class RutinaViewModel @Inject constructor(
     private val repository: RutinaRepository,
-    private val localStorage: EntrenamientoLocalStorage
+    private val localStorage: EntrenamientoLocalStorage,
+    private val tokenStorage: TokenStorage
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RutinaUiState())
@@ -40,6 +43,11 @@ class RutinaViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false, errorMessage = "Error al cargar rutinas: ${e.message}") }
             }
         }
+    }
+
+    fun esUsuarioCoach(): Boolean = tokenStorage.getUserRole() == UserRole.COACH
+    fun limpiarEstadoAlCerrarSesion() {
+        _uiState.value = RutinaUiState()
     }
 
     fun cargarFotosProgreso() {
@@ -85,6 +93,7 @@ class RutinaViewModel @Inject constructor(
             try {
                 repository.updateRutina(rutina)
                 localStorage.guardarEjerciciosDeRutina(rutina.id, ejercicios)
+                localStorage.limpiarProgresoEnCurso(rutina.id)
 
                 val listaActualizada = repository.getRutinas()
                 _uiState.update {
@@ -133,10 +142,26 @@ class RutinaViewModel @Inject constructor(
         }
     }
 
-    // --- FLUJO DE ENTRENAMIENTO ACTIVO ---
+    // FLUJO DE ENTRENAMIENTO ACTIVO
 
     fun iniciarSesionEntrenamiento(rutinaId: String) {
         val rutina = _uiState.value.rutinas.find { it.id == rutinaId } ?: return
+
+        // Si existe una sesión en curso (salió sin terminar), la reanudamos exactamente donde iba
+        val borrador = localStorage.obtenerProgresoEnCurso(rutina.id)
+        if (borrador != null && borrador.first.isNotEmpty()) {
+            val (ejerciciosGuardados, indiceGuardado) = borrador
+            _uiState.update {
+                it.copy(
+                    rutinaActivaDetalle = rutina,
+                    ejerciciosEntrenamiento = ejerciciosGuardados,
+                    ejercicioActualIndex = indiceGuardado.coerceIn(0, ejerciciosGuardados.lastIndex),
+                    operacionExitosa = false
+                )
+            }
+            return
+        }
+
         val ejercicios = localStorage.obtenerEjerciciosConHistorial(
             rutinaId = rutina.id,
             nombreRutinaFallback = rutina.nombre,
@@ -153,14 +178,20 @@ class RutinaViewModel @Inject constructor(
         }
     }
 
-    fun limpiarSesionEntrenamiento() {
-        _uiState.update {
-            it.copy(
-                rutinaActivaDetalle = null,
-                ejerciciosEntrenamiento = emptyList(),
-                ejercicioActualIndex = 0
+    private fun persistirBorradorActual() {
+        val state = _uiState.value
+        val rutina = state.rutinaActivaDetalle ?: return
+        if (state.ejerciciosEntrenamiento.isNotEmpty()) {
+            localStorage.guardarProgresoEnCurso(
+                rutinaId = rutina.id,
+                ejercicios = state.ejerciciosEntrenamiento,
+                ejercicioActualIndex = state.ejercicioActualIndex
             )
         }
+    }
+
+    fun guardarProgresoAlSalir() {
+        persistirBorradorActual()
     }
 
     fun obtenerEjerciciosGuardados(rutina: Rutina): List<EjercicioRutina> {
@@ -178,9 +209,11 @@ class RutinaViewModel @Inject constructor(
                 state.copy(ejercicioActualIndex = index)
             } else state
         }
+        persistirBorradorActual()
     }
 
     fun agregarSerieExtra(ejercicioId: String) {
+        var ejerciciosActualizados: List<EjercicioRutina> = emptyList()
         _uiState.update { state ->
             val actualizados = state.ejerciciosEntrenamiento.map { ejercicio ->
                 if (ejercicio.id == ejercicioId) {
@@ -199,11 +232,49 @@ class RutinaViewModel @Inject constructor(
                         repeticionesPrevias = ultima?.repeticionesPrevias ?: 0,
                         completada = false
                     )
-                    ejercicio.copy(seriesEjecucion = ejercicio.seriesEjecucion + nuevaSerie)
+                    val nuevasSeries = ejercicio.seriesEjecucion + nuevaSerie
+                    ejercicio.copy(
+                        seriesObjetivo = nuevasSeries.size,
+                        seriesEjecucion = nuevasSeries
+                    )
                 } else ejercicio
             }
+            ejerciciosActualizados = actualizados
             state.copy(ejerciciosEntrenamiento = actualizados)
         }
+
+        // Guardamos el cambio en la estructura de la rutina para futuros entrenamientos y en el borrador
+        _uiState.value.rutinaActivaDetalle?.let { rutina ->
+            localStorage.guardarEjerciciosDeRutina(rutina.id, ejerciciosActualizados)
+        }
+        persistirBorradorActual()
+    }
+
+    fun eliminarSerie(ejercicioId: String, numeroSerie: Int) {
+        var ejerciciosActualizados: List<EjercicioRutina> = emptyList()
+        _uiState.update { state ->
+            val actualizados = state.ejerciciosEntrenamiento.map { ejercicio ->
+                // Siempre conservamos al menos 1 serie en el ejercicio
+                if (ejercicio.id == ejercicioId && ejercicio.seriesEjecucion.size > 1) {
+                    val filtradas = ejercicio.seriesEjecucion
+                        .filterNot { it.numeroSerie == numeroSerie }
+                        .mapIndexed { idx, serie -> serie.copy(numeroSerie = idx + 1) }
+
+                    ejercicio.copy(
+                        seriesObjetivo = filtradas.size,
+                        seriesEjecucion = filtradas
+                    )
+                } else ejercicio
+            }
+            ejerciciosActualizados = actualizados
+            state.copy(ejerciciosEntrenamiento = actualizados)
+        }
+
+        // Actualizamos la estructura permanente de la rutina y el borrador en curso
+        _uiState.value.rutinaActivaDetalle?.let { rutina ->
+            localStorage.guardarEjerciciosDeRutina(rutina.id, ejerciciosActualizados)
+        }
+        persistirBorradorActual()
     }
 
     fun actualizarSerie(ejercicioId: String, numeroSerie: Int, nuevosKilos: Float, nuevasReps: Int) {
@@ -220,6 +291,7 @@ class RutinaViewModel @Inject constructor(
             }
             state.copy(ejerciciosEntrenamiento = actualizados)
         }
+        persistirBorradorActual()
     }
 
     fun toggleSerieCompletada(ejercicioId: String, numeroSerie: Int): Boolean {
@@ -238,7 +310,6 @@ class RutinaViewModel @Inject constructor(
                 } else ejercicio
             }
 
-            // Si completó todas las series del ejercicio actual, minimiza este y despliega el siguiente
             val ejercicioEnTurno = actualizados.getOrNull(state.ejercicioActualIndex)
             val nuevoIndice = if (
                 seAcabaDeCompletar &&
@@ -256,6 +327,7 @@ class RutinaViewModel @Inject constructor(
                 ejercicioActualIndex = nuevoIndice
             )
         }
+        persistirBorradorActual()
         return seAcabaDeCompletar
     }
 
@@ -265,15 +337,24 @@ class RutinaViewModel @Inject constructor(
                 state.copy(ejercicioActualIndex = state.ejercicioActualIndex + 1)
             } else state
         }
+        persistirBorradorActual()
     }
 
     fun terminarEntrenamiento() {
         val rutina = _uiState.value.rutinaActivaDetalle ?: return
         val ejerciciosCompletados = _uiState.value.ejerciciosEntrenamiento
 
+        // Guardamos marcas finales para referencia de la próxima sesión
         localStorage.guardarHistorialSesion(rutina.id, ejerciciosCompletados)
+        // Guardamos la cantidad final de series por ejercicio
+        localStorage.guardarEjerciciosDeRutina(rutina.id, ejerciciosCompletados)
+        // Limpiamos el borrador de sesión en curso para que la próxima vez empiece limpio desde S1
+        localStorage.limpiarProgresoEnCurso(rutina.id)
 
-        val rutinaInactiva = rutina.copy(activa = false)
+        val rutinaInactiva = rutina.copy(
+            series = ejerciciosCompletados.sumOf { it.seriesObjetivo },
+            activa = false
+        )
         _uiState.update { it.copy(rutinaActivaDetalle = rutinaInactiva) }
         updateRutina(rutinaInactiva)
     }

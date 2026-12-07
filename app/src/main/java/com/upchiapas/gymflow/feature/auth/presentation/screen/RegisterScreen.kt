@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
 import com.upchiapas.gymflow.feature.auth.presentation.viewmodel.AuthViewModel
 
 @Composable
@@ -22,46 +23,76 @@ fun RegisterScreen(
     var correo by remember { mutableStateOf("") }
     var contrasena by remember { mutableStateOf("") }
     var confirmarContrasena by remember { mutableStateOf("") }
+    var rolSeleccionado by remember { mutableStateOf(UserRole.ATLETA) }
     var errorLocal by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.isSuccess) {
         if (uiState.isSuccess) {
-            onRegisterSuccess() // Al registrar exitosamente, vamos al Home
+            onRegisterSuccess()
         }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text("Crear Cuenta", style = MaterialTheme.typography.headlineLarge)
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Selector de Rol (Atleta / Coach)
+        Text("Selecciona tu perfil:", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+        ) {
+            UserRole.entries.forEach { rol ->
+                FilterChip(
+                    selected = rolSeleccionado == rol,
+                    onClick = { rolSeleccionado = rol },
+                    label = { Text(rol.etiqueta) }
+                )
+            }
+        }
 
         OutlinedTextField(
-            value = nombre, onValueChange = { nombre = it },
-            label = { Text("Nombre completo") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = correo, onValueChange = { correo = it },
-            label = { Text("Correo electrónico") }, modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = contrasena, onValueChange = { contrasena = it },
-            label = { Text("Contraseña (mín 8 caract.)") },
-            visualTransformation = PasswordVisualTransformation(),
+            value = nombre,
+            onValueChange = { nombre = it },
+            label = { Text("Nombre completo") },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = confirmarContrasena, onValueChange = { confirmarContrasena = it },
+            value = correo,
+            onValueChange = { correo = it },
+            label = { Text("Correo electrónico") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = contrasena,
+            onValueChange = { contrasena = it },
+            label = { Text("Contraseña (mín 8 caract.)") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = confirmarContrasena,
+            onValueChange = { confirmarContrasena = it },
             label = { Text("Confirmar Contraseña") },
             visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -72,7 +103,6 @@ fun RegisterScreen(
             Button(
                 onClick = {
                     errorLocal = null
-                    // Validaciones locales
                     if (nombre.isBlank() || correo.isBlank()) {
                         errorLocal = "Llena todos los campos"
                     } else if (contrasena.length < 8) {
@@ -80,16 +110,15 @@ fun RegisterScreen(
                     } else if (contrasena != confirmarContrasena) {
                         errorLocal = "Las contraseñas no coinciden"
                     } else {
-                        viewModel.register(nombre, correo, contrasena)
+                        viewModel.register(nombre, correo, contrasena, rolSeleccionado)
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Registrarse")
+                Text("Registrarse como ${rolSeleccionado.etiqueta}")
             }
         }
 
-        // Muestra errores locales o los que vengan de la API
         val displayError = errorLocal ?: uiState.errorMessage
         displayError?.let {
             Spacer(modifier = Modifier.height(16.dp))
