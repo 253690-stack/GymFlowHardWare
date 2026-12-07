@@ -1,45 +1,49 @@
 package com.upchiapas.gymflow
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.navigation.compose.currentBackStackEntryAsState
-import com.upchiapas.gymflow.feature.hardware.presentation.screen.AmigosScreen
+import com.upchiapas.gymflow.core.data.remote.SessionEventManager
+import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
 import com.upchiapas.gymflow.feature.auth.presentation.screen.LoginScreen
 import com.upchiapas.gymflow.feature.auth.presentation.screen.RegisterScreen
 import com.upchiapas.gymflow.feature.auth.presentation.viewmodel.AuthViewModel
+import com.upchiapas.gymflow.feature.coach.presentation.screen.CoachHomeScreen
+import com.upchiapas.gymflow.feature.contact.presentation.screen.ContactScreen
+import com.upchiapas.gymflow.feature.hardware.presentation.screen.AmigosScreen
+import com.upchiapas.gymflow.feature.rutina.presentation.screen.RutinaDetailScreen
 import com.upchiapas.gymflow.feature.rutina.presentation.screen.RutinaFormScreen
 import com.upchiapas.gymflow.feature.rutina.presentation.screen.RutinaListScreen
 import com.upchiapas.gymflow.feature.rutina.presentation.viewmodel.RutinaViewModel
-import com.upchiapas.gymflow.feature.rutina.presentation.screen.RutinaDetailScreen
-import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
-import com.upchiapas.gymflow.feature.coach.presentation.screen.CoachHomeScreen
 import com.upchiapas.gymflow.ui.theme.GymFlowTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var sessionEventManager: SessionEventManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -50,68 +54,89 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    // Configuramos el controlador de navegación
                     val navController = rememberNavController()
-
-                    // Inyectamos el AuthViewModel usando nuestro Factory manual y el Repositorio del contenedor
                     val authViewModel: AuthViewModel = hiltViewModel()
                     val rutinaViewModel: RutinaViewModel = hiltViewModel()
 
-                    // Verificamos sesión para decidir qué pantalla abrir primero
+                    // Escucha global de HTTP 401 (sesión expirada o reinicio del servidor)
+                    LaunchedEffect(Unit) {
+                        sessionEventManager.sesionExpirada.collect {
+                            authViewModel.logout()
+                            rutinaViewModel.limpiarEstadoAlCerrarSesion()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Tu sesión expiró. Inicia sesión nuevamente.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            navController.navigate("login") {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    }
+
                     val startDestination = when {
                         !authViewModel.checkSession() -> "login"
                         authViewModel.getCurrentRole() == UserRole.COACH -> "home_coach"
                         else -> "home"
                     }
+
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = navBackStackEntry?.destination?.route
 
                     Scaffold(
                         bottomBar = {
-                            if (currentRoute == "home" || currentRoute == "amigos") {
+                            if (currentRoute in listOf("home", "home_coach", "amigos", "contact")) {
+                                val esCoach = authViewModel.getCurrentRole() == UserRole.COACH
+                                val rutaInicio = if (esCoach) "home_coach" else "home"
+
                                 NavigationBar {
                                     NavigationBarItem(
-                                        selected = currentRoute == "home",
+                                        selected = currentRoute == "home" || currentRoute == "home_coach",
                                         onClick = {
-                                            navController.navigate("home") {
-                                                popUpTo("home") { inclusive = true }
+                                            navController.navigate(rutaInicio) {
+                                                popUpTo(rutaInicio) { inclusive = true }
                                             }
                                         },
                                         icon = {
-                                            Icon(
-                                                Icons.Default.FitnessCenter,
-                                                contentDescription = "Rutinas"
-                                            )
+                                            Icon(Icons.Default.FitnessCenter, contentDescription = "Rutinas")
                                         },
-                                        label = { Text("Rutinas") }
+                                        label = { Text(if (esCoach) "Planes" else "Rutinas") }
                                     )
+                                    if (!esCoach) {
+                                        NavigationBarItem(
+                                            selected = currentRoute == "amigos",
+                                            onClick = {
+                                                navController.navigate("amigos") {
+                                                    popUpTo("home")
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(Icons.Default.People, contentDescription = "Amigos")
+                                            },
+                                            label = { Text("Amigos") }
+                                        )
+                                    }
                                     NavigationBarItem(
-                                        selected = currentRoute == "amigos",
+                                        selected = currentRoute == "contact",
                                         onClick = {
-                                            navController.navigate("amigos") {
-                                                popUpTo("home")
+                                            navController.navigate("contact") {
+                                                popUpTo(rutaInicio)
                                             }
                                         },
                                         icon = {
-                                            Icon(
-                                                Icons.Default.People,
-                                                contentDescription = "Amigos"
-                                            )
+                                            Icon(Icons.Default.SupportAgent, contentDescription = "Soporte")
                                         },
-                                        label = { Text("Amigos") }
+                                        label = { Text("Soporte") }
                                     )
                                 }
                             }
                         }
                     ) { innerPadding ->
-
-                        // Definimos las rutas
                         NavHost(
                             navController = navController,
                             startDestination = startDestination,
                             modifier = Modifier.padding(innerPadding)
                         ) {
-                            //Rutas de Autentificación
                             composable("login") {
                                 LoginScreen(
                                     viewModel = authViewModel,
@@ -149,11 +174,8 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate("rutina_detail/$rutinaId")
                                     },
                                     onNavigateToForm = { rutinaId ->
-                                        if (rutinaId == null) {
-                                            navController.navigate("rutina_form")
-                                        } else {
-                                            navController.navigate("rutina_form?rutinaId=$rutinaId")
-                                        }
+                                        if (rutinaId == null) navController.navigate("rutina_form")
+                                        else navController.navigate("rutina_form?rutinaId=$rutinaId")
                                     },
                                     onLogout = {
                                         authViewModel.logout()
@@ -182,7 +204,6 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-
                             composable(
                                 route = "rutina_form?rutinaId={rutinaId}",
                                 arguments = listOf(navArgument("rutinaId") {
@@ -196,8 +217,15 @@ class MainActivity : ComponentActivity() {
                                     onNavigateBack = { navController.popBackStack() }
                                 )
                             }
+
                             composable("amigos") {
                                 AmigosScreen()
+                            }
+
+                            composable("contact") {
+                                ContactScreen(
+                                    onNavigateBack = { navController.popBackStack() }
+                                )
                             }
 
                             composable(

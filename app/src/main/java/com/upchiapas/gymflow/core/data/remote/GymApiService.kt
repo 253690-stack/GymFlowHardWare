@@ -1,7 +1,9 @@
-package com.upchiapas.gymflow.data.remote
+package com.upchiapas.gymflow.core.data.remote
 
 import com.upchiapas.gymflow.feature.auth.data.dto.AuthRequestDto
 import com.upchiapas.gymflow.feature.auth.data.dto.AuthResponseDto
+import com.upchiapas.gymflow.feature.contact.data.dto.ContactRequestDto
+import com.upchiapas.gymflow.feature.contact.data.dto.ContactResponseDto
 import com.upchiapas.gymflow.feature.rutina.data.dto.RutinaDto
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -33,4 +35,7 @@ interface GymApiService {
 
     @DELETE("rutinas/{id}")
     suspend fun deleteRutina(@Path("id") id: String)
+
+    @POST("contact")
+    suspend fun sendContact(@Body request: ContactRequestDto): ContactResponseDto
 }
