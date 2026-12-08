@@ -22,6 +22,7 @@ class TokenStorageImpl(context: Context) : TokenStorage {
             .putString("user_email", email.trim().lowercase())
             .putString("user_name", nombre.trim())
             .putString("user_role", rol.valorApi)
+
             .apply()
     }
 

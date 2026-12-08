@@ -2,8 +2,8 @@ package com.upchiapas.gymflow.feature.auth.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.upchiapas.gymflow.feature.auth.data.repository.AuthRepository
 import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
+import com.upchiapas.gymflow.feature.auth.domain.repository.AuthRepository
 import com.upchiapas.gymflow.feature.auth.presentation.state.AuthUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject

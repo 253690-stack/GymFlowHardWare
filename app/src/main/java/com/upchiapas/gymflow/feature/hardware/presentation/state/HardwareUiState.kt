@@ -7,6 +7,8 @@ data class HardwareUiState(
     val segundosRestantes: Int = 0,
     val temporizadorActivo: Boolean = false,
     val rutaFotoProgreso: String? = null,
+    val miNumeroTelefono: String = "",
+    val amigosConectados: Boolean = false,
     val rankingAmigos: List<AmigoRanking> = emptyList(),
     val mensajeAviso: String? = null
 )

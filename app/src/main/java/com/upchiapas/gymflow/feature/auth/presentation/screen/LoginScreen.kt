@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.upchiapas.gymflow.feature.auth.presentation.viewmodel.AuthViewModel
 
+
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,

@@ -10,5 +10,6 @@ data class RutinaDto(
     val series: Int,
     val repeticiones: Int,
     val activa: Boolean,
-    val fechaCreacion: String
+    val fechaCreacion: String,
+    val atletaCorreo: String? = null
 )

@@ -38,4 +38,5 @@ fun Rutina.toEntity(userEmail: String): RutinaEntity = RutinaEntity(
     activa = activa,
     fechaCreacion = fechaCreacion,
     atletaCorreo = atletaCorreo
+
 )

@@ -3,7 +3,7 @@ package com.upchiapas.gymflow.feature.contact.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.upchiapas.gymflow.core.data.local.TokenStorage
-import com.upchiapas.gymflow.feature.contact.data.repository.ContactRepository
+import com.upchiapas.gymflow.feature.contact.domain.repository.ContactRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

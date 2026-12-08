@@ -28,4 +28,5 @@ class VibrationManager @Inject constructor(
             )
         }
     }
+
 }

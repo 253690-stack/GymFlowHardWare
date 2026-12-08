@@ -119,6 +119,7 @@ fun RegisterScreen(
             }
         }
 
+
         val displayError = errorLocal ?: uiState.errorMessage
         displayError?.let {
             Spacer(modifier = Modifier.height(16.dp))

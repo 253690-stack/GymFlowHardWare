@@ -62,4 +62,5 @@ object ApiClient {
             .build()
             .create(GymApiService::class.java)
     }
+
 }

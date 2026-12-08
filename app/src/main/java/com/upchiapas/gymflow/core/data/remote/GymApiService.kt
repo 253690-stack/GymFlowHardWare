@@ -12,10 +12,21 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 
+@kotlinx.serialization.Serializable
+data class DeviceTokenDto(val fcmToken: String)
+data class AtletaResumenDto(
+    val nombre: String,
+    val correo: String
+)
+
 interface GymApiService {
+
     // Endpoints de Autenticación
     @POST("register")
     suspend fun register(@Body request: AuthRequestDto): AuthResponseDto
+
+    @GET("atletas")
+    suspend fun getAtletas(): List<AtletaResumenDto>
 
     @POST("login")
     suspend fun login(@Body request: AuthRequestDto): AuthResponseDto
@@ -38,4 +49,11 @@ interface GymApiService {
 
     @POST("contact")
     suspend fun sendContact(@Body request: ContactRequestDto): ContactResponseDto
+
+    @POST("devices")
+    suspend fun registerDeviceToken(@Body request: DeviceTokenDto)
+
+    @DELETE("devices")
+    suspend fun unregisterDeviceToken()
+
 }

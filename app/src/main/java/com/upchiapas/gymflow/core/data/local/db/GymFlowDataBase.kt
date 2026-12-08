@@ -10,4 +10,6 @@ import androidx.room.RoomDatabase
 )
 abstract class GymFlowDatabase : RoomDatabase() {
     abstract fun rutinaDao(): RutinaDao
+
+
 }

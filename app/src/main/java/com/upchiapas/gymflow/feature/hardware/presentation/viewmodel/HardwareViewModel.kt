@@ -49,10 +49,10 @@ class HardwareViewModel @Inject constructor(
 
             for (restante in totalSegundos downTo 1) {
                 _uiState.update { it.copy(segundosRestantes = restante) }
-                delay(1000L) // Suspende sin bloquear el hilo principal
+                delay(1000L)
             }
 
-            // Al llegar a 0, activa el hardware (actuator)
+            // Se activa el actuador de vibración automáticamente al terminar el descanso
             vibrarDescansoUseCase(600L)
             _uiState.update {
                 it.copy(
@@ -67,21 +67,19 @@ class HardwareViewModel @Inject constructor(
     fun onCancelarDescanso() {
         timerJob?.cancel()
         _uiState.update {
-            it.copy(
-                temporizadorActivo = false,
-                segundosRestantes = 0
-            )
+            it.copy(temporizadorActivo = false, segundosRestantes = 0)
         }
     }
 
     fun onFotoCapturada(bytes: ByteArray) {
         val ruta = guardarFotoProgresoUseCase(bytes)
         _uiState.update {
-            it.copy(
-                rutaFotoProgreso = ruta,
-                mensajeAviso = "Foto de progreso guardada"
-            )
+            it.copy(rutaFotoProgreso = ruta, mensajeAviso = "Foto de progreso guardada")
         }
+    }
+
+    fun onNumeroTelefonoChange(numero: String) {
+        _uiState.update { it.copy(miNumeroTelefono = numero) }
     }
 
     fun onCargarRankingContactos() {
@@ -89,8 +87,9 @@ class HardwareViewModel @Inject constructor(
             val ranking = obtenerRankingAmigosUseCase()
             _uiState.update {
                 it.copy(
+                    amigosConectados = true,
                     rankingAmigos = ranking,
-                    mensajeAviso = if (ranking.size <= 1) "No se encontraron contactos con teléfono" else null
+                    mensajeAviso = null
                 )
             }
         }

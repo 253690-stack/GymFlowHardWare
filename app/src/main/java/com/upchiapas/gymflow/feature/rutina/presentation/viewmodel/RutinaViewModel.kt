@@ -3,8 +3,9 @@ package com.upchiapas.gymflow.feature.rutina.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.upchiapas.gymflow.core.data.local.TokenStorage
+import com.upchiapas.gymflow.core.data.remote.GymApiService
 import com.upchiapas.gymflow.feature.rutina.data.local.EntrenamientoLocalStorage
-import com.upchiapas.gymflow.feature.rutina.data.repository.RutinaRepository
+import com.upchiapas.gymflow.feature.rutina.domain.repository.RutinaRepository
 import com.upchiapas.gymflow.feature.rutina.domain.model.EjercicioRutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 import com.upchiapas.gymflow.feature.rutina.domain.model.SerieEjecucion
@@ -20,6 +21,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class RutinaViewModel @Inject constructor(
+    private val apiService: GymApiService,
     private val repository: RutinaRepository,
     private val localStorage: EntrenamientoLocalStorage,
     private val tokenStorage: TokenStorage
@@ -84,6 +86,16 @@ class RutinaViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = "Error al crear: ${e.message}") }
             }
+        }
+    }
+
+    fun cargarAtletasSiEsCoach() {
+        if (!esUsuarioCoach()) return
+        viewModelScope.launch {
+            runCatching { apiService.getAtletas() }
+                .onSuccess { lista ->
+                    _uiState.update { it.copy(atletasDisponibles = lista) }
+                }
         }
     }
 

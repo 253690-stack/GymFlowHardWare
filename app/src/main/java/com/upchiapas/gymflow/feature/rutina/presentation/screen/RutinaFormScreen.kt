@@ -21,7 +21,7 @@ import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 import com.upchiapas.gymflow.feature.rutina.presentation.viewmodel.RutinaViewModel
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RutinaFormScreen(
     viewModel: RutinaViewModel,
@@ -29,11 +29,15 @@ fun RutinaFormScreen(
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val esCoach = remember { viewModel.esUsuarioCoach() }
+
     val rutinaExistente = remember(rutinaId, uiState.rutinas) {
         uiState.rutinas.find { it.id == rutinaId }
     }
 
     var nombreRutina by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.nombre ?: "") }
+    var grupoMuscular by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.grupoMuscular ?: "General") }
+    var atletaCorreo by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.atletaCorreo ?: "") }
     var activa by remember(rutinaExistente) { mutableStateOf(rutinaExistente?.activa ?: true) }
 
     val ejercicios = remember(rutinaExistente) {
@@ -44,7 +48,6 @@ fun RutinaFormScreen(
         }
     }
 
-    // Campos del atleta (sin grupo muscular)
     var nombreEjercicio by remember { mutableStateOf("") }
     var seriesText by remember { mutableStateOf("") }
     var kilosText by remember { mutableStateOf("") }
@@ -57,10 +60,23 @@ fun RutinaFormScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.cargarAtletasSiEsCoach()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (rutinaExistente == null) "Nueva Rutina" else "Editar Rutina") },
+                title = {
+                    Text(
+                        when {
+                            esCoach && rutinaExistente == null -> "Nuevo Plan (Coach)"
+                            esCoach -> "Editar Plan (Coach)"
+                            rutinaExistente == null -> "Nueva Rutina"
+                            else -> "Editar Rutina"
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
@@ -86,6 +102,64 @@ fun RutinaFormScreen(
                 )
             }
 
+            // Sección exclusiva para el Coach: grupo muscular y selector de atleta
+            if (esCoach) {
+                item {
+                    OutlinedTextField(
+                        value = grupoMuscular,
+                        onValueChange = { grupoMuscular = it },
+                        label = { Text("Grupo muscular (ej. Pecho y Tríceps)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Asignar a un atleta registrado:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        if (uiState.atletasDisponibles.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                uiState.atletasDisponibles.forEach { atleta ->
+                                    FilterChip(
+                                        selected = atletaCorreo.equals(atleta.correo, ignoreCase = true),
+                                        onClick = {
+                                            atletaCorreo = if (atletaCorreo.equals(atleta.correo, ignoreCase = true)) {
+                                                ""
+                                            } else {
+                                                atleta.correo
+                                            }
+                                        },
+                                        label = { Text("${atleta.nombre} (${atleta.correo})") }
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "No hay atletas registrados aún o escribe su correo abajo:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = atletaCorreo,
+                            onValueChange = { atletaCorreo = it },
+                            label = { Text("Correo del atleta (opcional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -97,7 +171,7 @@ fun RutinaFormScreen(
                 }
             }
 
-            // Sección de agregar ejercicio: tono gris más claro
+            // Sección de agregar ejercicio
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,7 +234,7 @@ fun RutinaFormScreen(
                                 ejercicios.add(
                                     EjercicioRutina(
                                         nombre = nombreLimpio,
-                                        grupoMuscular = "General",
+                                        grupoMuscular = if (esCoach) grupoMuscular.ifBlank { "General" } else "General",
                                         seriesObjetivo = seriesNum,
                                         kilosBase = kilosNum
                                     )
@@ -187,7 +261,6 @@ fun RutinaFormScreen(
                 )
             }
 
-            // Tarjetas de ejercicios incluidos: tono gris más oscuro
             items(ejercicios, key = { it.id }) { ejercicio ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -244,11 +317,12 @@ fun RutinaFormScreen(
                         val rutinaPayload = Rutina(
                             id = rutinaExistente?.id ?: "",
                             nombre = nombreRutinaLimpio,
-                            grupoMuscular = rutinaExistente?.grupoMuscular ?: "General",
+                            grupoMuscular = if (esCoach) grupoMuscular.trim().ifBlank { "General" } else (rutinaExistente?.grupoMuscular ?: "General"),
                             series = totalSeries,
                             repeticiones = rutinaExistente?.repeticiones ?: 0,
                             activa = activa,
-                            fechaCreacion = rutinaExistente?.fechaCreacion ?: LocalDate.now().toString()
+                            fechaCreacion = rutinaExistente?.fechaCreacion ?: LocalDate.now().toString(),
+                            atletaCorreo = if (esCoach) atletaCorreo.trim().lowercase().ifBlank { null } else null
                         )
 
                         if (rutinaExistente == null) {

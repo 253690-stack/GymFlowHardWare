@@ -1,4 +1,4 @@
-package com.upchiapas.gymflow.rutina.data.mapper
+package com.upchiapas.gymflow.feature.rutina.data.mapper
 
 import com.upchiapas.gymflow.feature.rutina.data.dto.RutinaDto
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
@@ -12,7 +12,8 @@ fun RutinaDto.toDomain(): Rutina {
         series = this.series,
         repeticiones = this.repeticiones,
         activa = this.activa,
-        fechaCreacion = this.fechaCreacion
+        fechaCreacion = this.fechaCreacion,
+        atletaCorreo = this.atletaCorreo
     )
 }
 
@@ -25,6 +26,7 @@ fun Rutina.toDto(): RutinaDto {
         series = this.series,
         repeticiones = this.repeticiones,
         activa = this.activa,
-        fechaCreacion = this.fechaCreacion
+        fechaCreacion = this.fechaCreacion,
+        atletaCorreo = this.atletaCorreo
     )
 }

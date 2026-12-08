@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.upchiapas.gymflow.core.data.remote.GymApiService
 import com.upchiapas.gymflow.core.data.remote.SessionEventManager
 import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
 import com.upchiapas.gymflow.feature.auth.presentation.screen.LoginScreen
@@ -36,6 +37,7 @@ import com.upchiapas.gymflow.feature.rutina.presentation.screen.RutinaListScreen
 import com.upchiapas.gymflow.feature.rutina.presentation.viewmodel.RutinaViewModel
 import com.upchiapas.gymflow.ui.theme.GymFlowTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionEventManager: SessionEventManager
+    @Inject lateinit var apiService: GymApiService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,6 +171,55 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable("home") {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+
+                                fun registrarTokenFcm() {
+                                    com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                                        .addOnSuccessListener { fcmToken ->
+                                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                                runCatching {
+                                                    this@MainActivity.apiService.registerDeviceToken(
+                                                        com.upchiapas.gymflow.core.data.remote.DeviceTokenDto(fcmToken)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                }
+
+                                val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                                    contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                                ) { concedido ->
+                                    if (concedido) {
+                                        registrarTokenFcm()
+                                    }
+                                }
+
+                                LaunchedEffect(Unit) {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        val permiso = android.Manifest.permission.POST_NOTIFICATIONS
+                                        val yaTienePermiso = androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context,
+                                            permiso
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                                        if (!yaTienePermiso) {
+                                            notificationPermissionLauncher.launch(permiso)
+                                        } else {
+                                            registrarTokenFcm()
+                                        }
+                                    } else {
+                                        registrarTokenFcm()
+                                    }
+
+                                    // Si el usuario abrió la app tocando la notificación push, ir directo al detalle
+                                    val rutinaIdNotif = this@MainActivity.intent?.getStringExtra("rutinaId")
+                                    if (!rutinaIdNotif.isNullOrBlank()) {
+                                        this@MainActivity.intent?.removeExtra("rutinaId")
+                                        rutinaViewModel.loadRutinas()
+                                        navController.navigate("rutina_detail/$rutinaIdNotif")
+                                    }
+                                }
+
                                 RutinaListScreen(
                                     viewModel = rutinaViewModel,
                                     onNavigateToDetail = { rutinaId ->
@@ -178,6 +230,9 @@ class MainActivity : ComponentActivity() {
                                         else navController.navigate("rutina_form?rutinaId=$rutinaId")
                                     },
                                     onLogout = {
+                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                            runCatching { this@MainActivity.apiService.unregisterDeviceToken() }
+                                        }
                                         authViewModel.logout()
                                         rutinaViewModel.limpiarEstadoAlCerrarSesion()
                                         navController.navigate("login") {

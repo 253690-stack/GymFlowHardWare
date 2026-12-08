@@ -4,15 +4,8 @@ import com.upchiapas.gymflow.core.data.local.TokenStorage
 import com.upchiapas.gymflow.core.data.remote.GymApiService
 import com.upchiapas.gymflow.feature.auth.data.dto.AuthRequestDto
 import com.upchiapas.gymflow.feature.auth.domain.model.UserRole
+import com.upchiapas.gymflow.feature.auth.domain.repository.AuthRepository
 import jakarta.inject.Inject
-
-interface AuthRepository {
-    suspend fun login(correo: String, contrasena: String): UserRole
-    suspend fun register(nombre: String, correo: String, contrasena: String, rol: UserRole): UserRole
-    fun logout()
-    fun hasValidSession(): Boolean
-    fun getCurrentRole(): UserRole
-}
 
 class AuthRepositoryImpl @Inject constructor(
     private val apiService: GymApiService,

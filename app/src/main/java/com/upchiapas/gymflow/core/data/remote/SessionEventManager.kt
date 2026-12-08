@@ -14,4 +14,5 @@ class SessionEventManager @Inject constructor() {
     fun notificarSesionExpirada() {
         _sesionExpirada.tryEmit(Unit)
     }
+
 }

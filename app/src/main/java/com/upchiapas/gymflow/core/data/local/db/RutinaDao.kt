@@ -24,4 +24,5 @@ interface RutinaDao {
 
     @Query("DELETE FROM rutinas WHERE userEmail = :email")
     suspend fun clearByUser(email: String)
+
 }

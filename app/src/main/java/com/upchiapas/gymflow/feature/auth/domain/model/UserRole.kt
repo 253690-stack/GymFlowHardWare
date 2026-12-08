@@ -8,5 +8,6 @@ enum class UserRole(val valorApi: String, val etiqueta: String) {
         fun fromString(raw: String?): UserRole {
             return entries.find { it.valorApi.equals(raw?.trim(), ignoreCase = true) } ?: ATLETA
         }
+
     }
 }

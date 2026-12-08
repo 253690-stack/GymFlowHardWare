@@ -1,6 +1,6 @@
 package com.upchiapas.gymflow.feature.contact.di
 
-import com.upchiapas.gymflow.feature.contact.data.repository.ContactRepository
+import com.upchiapas.gymflow.feature.contact.domain.repository.ContactRepository
 import com.upchiapas.gymflow.feature.contact.data.repository.ContactRepositoryImpl
 import dagger.Binds
 import dagger.Module

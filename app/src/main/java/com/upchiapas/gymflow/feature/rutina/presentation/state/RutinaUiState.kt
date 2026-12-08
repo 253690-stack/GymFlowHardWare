@@ -5,6 +5,7 @@ import com.upchiapas.gymflow.feature.rutina.domain.model.FotoProgreso
 import com.upchiapas.gymflow.feature.rutina.domain.model.Rutina
 
 data class RutinaUiState(
+    val atletasDisponibles: List<com.upchiapas.gymflow.core.data.remote.AtletaResumenDto> = emptyList(),
     val isLoading: Boolean = false,
     val rutinas: List<Rutina> = emptyList(),
     val fotosProgreso: List<FotoProgreso> = emptyList(),
